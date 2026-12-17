@@ -1,6 +1,6 @@
 import { doc, serverTimestamp, writeBatch } from 'firebase/firestore'
 import { db } from './firebase'
-import type { InventoryItem, StorageEntry } from '../types'
+import type { InventoryItem, MissingRecord, StorageEntry } from '../types'
 
 const BATCH_SIZE = 400
 
@@ -18,22 +18,30 @@ function moveItemEntries(
   sourceLocationId: string,
   targetLocationId: string,
   targetSubLocationId: string | null,
-): StorageEntry[] {
+): { entries: StorageEntry[]; movedEntryIds: Set<string>; newEntry: StorageEntry | null } {
   const atSource = entries.filter((e) => e.locationId === sourceLocationId)
-  if (atSource.length === 0) return entries
+  if (atSource.length === 0) return { entries, movedEntryIds: new Set(), newEntry: null }
   const elsewhere = entries.filter((e) => e.locationId !== sourceLocationId)
   const movedQuantity = atSource.reduce((sum, e) => sum + e.quantity, 0)
-  return [
-    ...elsewhere,
-    {
-      id: crypto.randomUUID(),
-      locationId: targetLocationId,
-      subLocationId: targetSubLocationId,
-      bin: '',
-      quantity: movedQuantity,
-      packSize: null,
-    },
-  ]
+  const newEntry: StorageEntry = {
+    id: crypto.randomUUID(),
+    locationId: targetLocationId,
+    subLocationId: targetSubLocationId,
+    bin: '',
+    quantity: movedQuantity,
+    packSize: null,
+  }
+  return { entries: [...elsewhere, newEntry], movedEntryIds: new Set(atSource.map((e) => e.id)), newEntry }
+}
+
+/** Missing units that were in a moved bin now belong in the merged entry at the new location. */
+function moveMissingRecords(records: MissingRecord[], moved: Set<string>, newEntry: StorageEntry | null): MissingRecord[] {
+  if (!newEntry) return records
+  return records.map((r) =>
+    r.storageEntryId && moved.has(r.storageEntryId)
+      ? { ...r, storageEntryId: newEntry.id, locationId: newEntry.locationId, subLocationId: newEntry.subLocationId, bin: '' }
+      : r,
+  )
 }
 
 /** Batch-moves selected items' storage entries out of one location into another, in one write pass. */
@@ -45,19 +53,27 @@ export async function runBatchMove(
   targetSubLocationId: string | null,
 ): Promise<BatchMoveResult> {
   const selected = items.filter((i) => itemIds.includes(i.id))
-  const writes: { id: string; storageEntries: StorageEntry[] }[] = []
+  const writes: { id: string; storageEntries: StorageEntry[]; missingRecords?: MissingRecord[] }[] = []
 
   for (const item of selected) {
     const entries = item.storageEntries ?? []
     if (!entries.some((e) => e.locationId === sourceLocationId)) continue
-    writes.push({ id: item.id, storageEntries: moveItemEntries(entries, sourceLocationId, targetLocationId, targetSubLocationId) })
+    const moved = moveItemEntries(entries, sourceLocationId, targetLocationId, targetSubLocationId)
+    writes.push({
+      id: item.id,
+      storageEntries: moved.entries,
+      ...(item.missingRecords?.length
+        ? { missingRecords: moveMissingRecords(item.missingRecords, moved.movedEntryIds, moved.newEntry) }
+        : {}),
+    })
   }
 
   for (let i = 0; i < writes.length; i += BATCH_SIZE) {
     const chunk = writes.slice(i, i + BATCH_SIZE)
     const batch = writeBatch(db)
     for (const w of chunk) {
-      batch.update(doc(db, 'inventoryItems', w.id), { storageEntries: w.storageEntries, updatedAt: serverTimestamp() })
+      const { id, ...fields } = w
+      batch.update(doc(db, 'inventoryItems', id), { ...fields, updatedAt: serverTimestamp() })
     }
     await batch.commit()
   }

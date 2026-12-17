@@ -18,6 +18,7 @@ import { PublicEventPage } from './pages/PublicEventPage'
 import { VendorsPage } from './pages/VendorsPage'
 import { LocationsPage } from './pages/LocationsPage'
 import { LocationDetailPage } from './pages/LocationDetailPage'
+import { MissingPage } from './pages/MissingPage'
 
 function Protected({ children }: { children: ReactNode }) {
   return (
@@ -38,6 +39,7 @@ export default function App() {
           <Route path="/venues" element={<Protected><VenuesPage /></Protected>} />
           <Route path="/inventory" element={<Protected><InventoryPage /></Protected>} />
           <Route path="/inventory/:itemId" element={<Protected><InventoryDetailPage /></Protected>} />
+          <Route path="/missing" element={<Protected><MissingPage /></Protected>} />
           <Route path="/events" element={<Protected><EventsPage /></Protected>} />
           <Route path="/events/:eventId" element={<Protected><EventDetailPage /></Protected>} />
           <Route path="/tasks/:taskId" element={<Protected><TaskDetailPage /></Protected>} />

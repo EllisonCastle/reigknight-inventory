@@ -41,6 +41,25 @@ export interface KitComponent {
   quantityPerUnit: number
 }
 
+/**
+ * Units reported missing. The bin they belong in is recorded so they can be put back; the location,
+ * sub-location and bin are also copied here in case the storage entry is later edited or merged.
+ * Missing units count against availability until they're resolved (found, replaced or removed).
+ */
+export interface MissingRecord {
+  id: string
+  storageEntryId: string | null
+  locationId: string
+  subLocationId: string | null
+  bin: string
+  quantity: number
+  /** Event the units went missing from, if known — tells staff where to look. */
+  eventId: string | null
+  note: string
+  /** Epoch milliseconds (arrays of objects can't hold server timestamps). */
+  reportedAt: number
+}
+
 export interface InventoryItem {
   id: string
   name: string
@@ -78,6 +97,8 @@ export interface InventoryItem {
    */
   stockType?: 'stocked' | 'bundle'
   components?: KitComponent[]
+  /** Optional — items that have never had anything go missing simply don't have the field. */
+  missingRecords?: MissingRecord[]
 }
 
 /** subLocations are embedded on the parent LocationDoc — items reference subLocationId only, never a denormalized name, so renames propagate for free. */

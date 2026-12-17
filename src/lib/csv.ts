@@ -1,5 +1,5 @@
 import Papa from 'papaparse'
-import { getItemTotalQuantity } from './inventoryStatus'
+import { getItemTotalQuantity, getMissingQuantity, availableForRental } from './inventoryStatus'
 import { THROUGH_VENDOR_LOCATION_ID } from '../types'
 import type { InventoryItem, LocationDoc, StorageEntry } from '../types'
 
@@ -18,6 +18,7 @@ const CSV_COLUMNS = [
   'statusGood',
   'statusNeedsRepair',
   'statusNeedsReplacement',
+  'statusMissing',
   'model',
   'notes',
   'dimensions',
@@ -60,9 +61,11 @@ export function exportInventoryCsv(items: InventoryItem[], locations: LocationDo
     totalQuantity: getItemTotalQuantity(i),
     storageEntries: serializeStorageEntries(i, locationsById),
     condition: i.condition,
-    statusGood: i.statusBreakdown?.good ?? 0,
+    // Units that are neither damaged nor missing (what can actually be rented).
+    statusGood: i.statusBreakdown ? availableForRental(i) : 0,
     statusNeedsRepair: i.statusBreakdown?.needsRepair ?? 0,
     statusNeedsReplacement: i.statusBreakdown?.needsReplacement ?? 0,
+    statusMissing: getMissingQuantity(i),
     model: i.model,
     notes: i.notes ?? '',
     dimensions: i.dimensions ?? '',
@@ -239,14 +242,30 @@ export function buildImportPlan(
     const good = parseIntField(row.statusGood, 'statusGood', errors)
     const needsRepair = parseIntField(row.statusNeedsRepair, 'statusNeedsRepair', errors)
     const needsReplacement = parseIntField(row.statusNeedsReplacement, 'statusNeedsReplacement', errors)
-    if (good + needsRepair + needsReplacement !== totalQuantity) {
-      errors.push(
-        `Status counts (${good} + ${needsRepair} + ${needsReplacement}) don't sum to the quantity from storage entries (${totalQuantity})`,
-      )
-    }
 
     const id = (row.id || '').trim()
     const matched = id ? byId.get(id) : undefined
+
+    // Missing units are reported in the app (they need a bin and an event), so a file can't change them —
+    // it can only agree with what's already recorded. Older files without the column are treated as agreeing.
+    const currentMissing = matched ? getMissingQuantity(matched) : 0
+    const missingProvided = (row.statusMissing ?? '').trim() !== ''
+    let missing = currentMissing
+    if (missingProvided) {
+      missing = parseIntField(row.statusMissing, 'statusMissing', errors)
+      if (missing !== currentMissing) {
+        errors.push(
+          `statusMissing is ${missing} but ${currentMissing} are recorded as missing — report or resolve missing units in the app, not by CSV`,
+        )
+      }
+    } else if (good + needsRepair + needsReplacement !== totalQuantity - currentMissing) {
+      missing = 0
+    }
+    if (good < 0 || good + needsRepair + needsReplacement + missing !== totalQuantity) {
+      errors.push(
+        `Status counts (${good} + ${needsRepair} + ${needsReplacement}${missing ? ` + ${missing} missing` : ''}) don't sum to the quantity from storage entries (${totalQuantity})`,
+      )
+    }
 
     return {
       rowNumber: idx + 2,
@@ -262,7 +281,8 @@ export function buildImportPlan(
         tags: parseTags(row.tags),
         storageEntries,
         condition: row.condition || '',
-        statusBreakdown: { good, needsRepair, needsReplacement },
+        // Stored "good" keeps its old meaning (total minus damaged); missing is tracked separately on the item.
+        statusBreakdown: { good: totalQuantity - needsRepair - needsReplacement, needsRepair, needsReplacement },
         model: row.model || '',
         notes: row.notes || '',
         dimensions: row.dimensions || '',

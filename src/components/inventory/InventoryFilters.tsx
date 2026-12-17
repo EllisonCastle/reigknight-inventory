@@ -4,7 +4,7 @@ import { Button } from '../ui/Button'
 import { BottomSheet } from '../ui/BottomSheet'
 import { Popover } from '../ui/Popover'
 import { CATEGORIES, COLORS, CONDITIONS, MATERIALS } from '../../constants/inventory'
-import { needsAttention } from '../../lib/inventoryStatus'
+import { getMissingQuantity, needsAttention } from '../../lib/inventoryStatus'
 import { useLocations } from '../../hooks/useLocations'
 import type { InventoryItem, LocationDoc } from '../../types'
 
@@ -272,8 +272,8 @@ export function applyInventorySort(
     }
     case 'needsWork':
       return sorted.sort((a, b) => {
-        const aWork = a.statusBreakdown.needsRepair + a.statusBreakdown.needsReplacement
-        const bWork = b.statusBreakdown.needsRepair + b.statusBreakdown.needsReplacement
+        const aWork = a.statusBreakdown.needsRepair + a.statusBreakdown.needsReplacement + getMissingQuantity(a)
+        const bWork = b.statusBreakdown.needsRepair + b.statusBreakdown.needsReplacement + getMissingQuantity(b)
         return bWork - aWork
       })
     case 'updatedAt':

@@ -7,7 +7,11 @@ import { Lightbox } from '../components/inventory/Lightbox'
 import { Modal } from '../components/ui/Modal'
 import { Button } from '../components/ui/Button'
 import { Badge } from '../components/ui/Badge'
-import { attentionInfo, availableForRental, getItemTotalQuantity } from '../lib/inventoryStatus'
+import { attentionInfo, availableForRental, getItemTotalQuantity, getMissingQuantity } from '../lib/inventoryStatus'
+import { resolveMissing, returnPlace, type ResolveMode } from '../lib/missing'
+import { MissingRecordRow } from '../components/inventory/MissingRecordRow'
+import { ReportMissingDialog } from '../components/inventory/ReportMissingDialog'
+import { useEvents } from '../hooks/useEvents'
 import { getComponents, getEffectiveAvailability, getStockType } from '../lib/kits'
 import { formatDate, formatRelativeTime } from '../lib/datetime'
 import { formatCurrency, grossProfit } from '../lib/currency'
@@ -42,6 +46,9 @@ export function InventoryDetailPage() {
   const { vendors } = useVendors()
   const [editOpen, setEditOpen] = useState(false)
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null)
+  const [reportOpen, setReportOpen] = useState(false)
+  const { events } = useEvents()
+  const eventsById = useMemo(() => new Map(events.map((e) => [e.id, e])), [events])
 
   const { locations } = useLocations()
   const locationsById = useMemo(() => new Map(locations.map((l) => [l.id, l])), [locations])
@@ -231,10 +238,38 @@ export function InventoryDetailPage() {
           <p className="mb-3 text-base font-semibold text-charcoal">
             Status · {availableForRental(item)} available for rental of {getItemTotalQuantity(item)} total owned
           </p>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             <StatusTile label="Good" value={availableForRental(item)} tone="neutral" />
             <StatusTile label="Needs Repair" value={item.statusBreakdown.needsRepair} tone="amber" />
             <StatusTile label="Needs Replacement" value={item.statusBreakdown.needsReplacement} tone="red" />
+            <StatusTile label="Missing" value={getMissingQuantity(item)} tone="red" />
+          </div>
+          {isAdminOrStaff && (
+            <Button type="button" variant="secondary" className="mt-3" onClick={() => setReportOpen(true)}>
+              Report missing
+            </Button>
+          )}
+        </div>
+      )}
+
+      {getMissingQuantity(item) > 0 && (
+        <div className="mb-4">
+          <p className="mb-2 text-base font-semibold text-charcoal">
+            Missing · {getMissingQuantity(item)} to find
+          </p>
+          <div className="flex flex-col gap-2">
+            {(item.missingRecords ?? []).map((record) => (
+              <MissingRecordRow
+                key={record.id}
+                record={record}
+                returnTo={returnPlace(item, record, locationsById)}
+                event={record.eventId ? eventsById.get(record.eventId) : undefined}
+                canEdit={isAdminOrStaff}
+                onResolve={(mode: ResolveMode, qty: number) =>
+                  updateItem(item.id, resolveMissing(item, record.id, qty, mode)).then(() => undefined)
+                }
+              />
+            ))}
           </div>
         </div>
       )}
@@ -277,6 +312,14 @@ export function InventoryDetailPage() {
           onClose={() => setLightboxIndex(null)}
         />
       )}
+
+      <ReportMissingDialog
+        item={reportOpen ? item : null}
+        onClose={() => setReportOpen(false)}
+        onSave={async (target, records) => {
+          await updateItem(target.id, { missingRecords: [...(target.missingRecords ?? []), ...records] })
+        }}
+      />
 
       <Modal open={editOpen} onClose={() => setEditOpen(false)} title="Edit item" wide>
         <InventoryForm

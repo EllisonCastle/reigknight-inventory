@@ -7,13 +7,20 @@ import type { StatusBreakdown } from '../../types'
 interface StatusPanelProps {
   totalQuantity: number
   statusBreakdown: StatusBreakdown
+  /** Units currently reported missing — shown read-only; they're reported and resolved from the item page or the Missing page. */
+  missingQuantity?: number
   onChange: (next: StatusBreakdown, totalQuantityDelta?: number) => void
 }
 
-export function StatusPanel({ totalQuantity, statusBreakdown, onChange }: StatusPanelProps) {
+export function StatusPanel({ totalQuantity, statusBreakdown, missingQuantity = 0, onChange }: StatusPanelProps) {
   const [replaceChoice, setReplaceChoice] = useState<'replaced' | 'removed' | null>(null)
 
-  const validation = validateStatusCounts(totalQuantity, statusBreakdown.needsRepair, statusBreakdown.needsReplacement)
+  const validation = validateStatusCounts(
+    totalQuantity,
+    statusBreakdown.needsRepair,
+    statusBreakdown.needsReplacement,
+    missingQuantity,
+  )
 
   const handleNeedsRepairChange = (raw: string) => {
     const n = Math.max(0, Number(raw) || 0)
@@ -38,7 +45,7 @@ export function StatusPanel({ totalQuantity, statusBreakdown, onChange }: Status
   return (
     <div className="rounded-lg border border-gray-200 bg-surface p-4">
       <p className="mb-3 text-base font-medium text-charcoal">Status</p>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className={`grid grid-cols-1 gap-3 ${missingQuantity > 0 ? 'sm:grid-cols-4' : 'sm:grid-cols-3'}`}>
         <FormRow label="Needs Repair">
           <Input
             type="number"
@@ -57,6 +64,11 @@ export function StatusPanel({ totalQuantity, statusBreakdown, onChange }: Status
             onChange={(e) => handleNeedsReplacementChange(e.target.value)}
           />
         </FormRow>
+        {missingQuantity > 0 && (
+          <FormRow label="Missing (see Missing page)">
+            <Input type="number" value={missingQuantity} disabled className="bg-surface text-gray-600" />
+          </FormRow>
+        )}
         <FormRow label="Good (auto-calculated)">
           <Input type="number" value={Math.max(validation.good, 0)} disabled className="bg-surface text-gray-600" />
         </FormRow>

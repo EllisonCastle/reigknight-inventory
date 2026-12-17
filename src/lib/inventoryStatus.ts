@@ -13,12 +13,25 @@ export function getItemTotalQuantity(item: Pick<InventoryItem, 'storageEntries' 
   return item.totalQuantity ?? 0
 }
 
-export function availableForRental(item: Pick<InventoryItem, 'storageEntries' | 'totalQuantity' | 'statusBreakdown'>): number {
-  return getItemTotalQuantity(item) - item.statusBreakdown.needsRepair - item.statusBreakdown.needsReplacement
+/** Units currently reported missing — summed from the records, so there's no separate count to drift out of sync. */
+export function getMissingQuantity(item: Pick<InventoryItem, 'missingRecords'>): number {
+  return (item.missingRecords ?? []).reduce((sum, r) => sum + r.quantity, 0)
 }
 
-export function needsAttention(item: Pick<InventoryItem, 'statusBreakdown'>): boolean {
-  return item.statusBreakdown.needsRepair + item.statusBreakdown.needsReplacement > 0
+/** Missing units can't be rented any more than broken ones can — they come off availability until resolved. */
+export function availableForRental(
+  item: Pick<InventoryItem, 'storageEntries' | 'totalQuantity' | 'statusBreakdown' | 'missingRecords'>,
+): number {
+  return (
+    getItemTotalQuantity(item) -
+    item.statusBreakdown.needsRepair -
+    item.statusBreakdown.needsReplacement -
+    getMissingQuantity(item)
+  )
+}
+
+export function needsAttention(item: Pick<InventoryItem, 'statusBreakdown' | 'missingRecords'>): boolean {
+  return item.statusBreakdown.needsRepair + item.statusBreakdown.needsReplacement + getMissingQuantity(item) > 0
 }
 
 export interface AttentionInfo {
@@ -26,8 +39,17 @@ export interface AttentionInfo {
   label: string | null
 }
 
-export function attentionInfo(item: Pick<InventoryItem, 'statusBreakdown'>): AttentionInfo {
+export function attentionInfo(item: Pick<InventoryItem, 'statusBreakdown' | 'missingRecords'>): AttentionInfo {
   const { needsRepair, needsReplacement } = item.statusBreakdown
+  const missing = getMissingQuantity(item)
+  if (missing > 0) {
+    const parts = [
+      needsReplacement > 0 ? `${needsReplacement} replace` : '',
+      needsRepair > 0 ? `${needsRepair} repair` : '',
+      `${missing} missing`,
+    ].filter(Boolean)
+    return { tone: 'red', label: parts.join(' • ') }
+  }
   if (needsReplacement > 0 && needsRepair > 0) {
     return { tone: 'red', label: `${needsReplacement} replace • ${needsRepair} repair` }
   }
@@ -70,10 +92,20 @@ export interface StatusValidation {
 }
 
 /** Good is derived (total - repair - replacement) and read-only in the UI. */
-export function validateStatusCounts(totalQuantity: number, needsRepair: number, needsReplacement: number): StatusValidation {
-  const good = totalQuantity - needsRepair - needsReplacement
+export function validateStatusCounts(
+  totalQuantity: number,
+  needsRepair: number,
+  needsReplacement: number,
+  missing = 0,
+): StatusValidation {
+  const good = totalQuantity - needsRepair - needsReplacement - missing
   if (good < 0) {
-    return { good, valid: false, error: `Needs Repair + Needs Replacement (${needsRepair + needsReplacement}) can't exceed Total Quantity Owned (${totalQuantity}).` }
+    const used = needsRepair + needsReplacement + missing
+    return {
+      good,
+      valid: false,
+      error: `Needs Repair + Needs Replacement${missing ? ' + Missing' : ''} (${used}) can't exceed Total Quantity Owned (${totalQuantity}).`,
+    }
   }
   return { good, valid: true }
 }
