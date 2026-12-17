@@ -9,8 +9,9 @@ import { MissingRecordRow } from '../components/inventory/MissingRecordRow'
 import { Input, Select } from '../components/ui/Field'
 import { ErrorNotice } from '../components/ui/ErrorNotice'
 import { formatDate } from '../lib/datetime'
-import { resolveMissing, returnPlace, type ResolveMode } from '../lib/missing'
-import type { EventDoc, InventoryItem, MissingRecord } from '../types'
+import { placeLabel, resolveMissing, returnPlace } from '../lib/missing'
+import { RESOLUTION_LABELS } from '../components/inventory/MissingHistory'
+import type { EventDoc, InventoryItem, MissingRecord, MissingResolution } from '../types'
 
 interface Entry {
   item: InventoryItem
@@ -27,6 +28,7 @@ export function MissingPage() {
   const { isAdminOrStaff } = usePermissions()
   const [eventFilter, setEventFilter] = useState('')
   const [search, setSearch] = useState('')
+  const [showResolved, setShowResolved] = useState(false)
 
   const eventsById = useMemo(() => new Map(events.map((e) => [e.id, e])), [events])
   const venuesById = useMemo(() => new Map(venues.map((v) => [v.id, v])), [venues])
@@ -84,9 +86,24 @@ export function MissingPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shown, eventsById])
 
-  const handleResolve = async (item: InventoryItem, record: MissingRecord, mode: ResolveMode, quantity: number) => {
-    await updateItem(item.id, resolveMissing(item, record.id, quantity, mode))
+  const handleResolve = async (
+    item: InventoryItem,
+    record: MissingRecord,
+    action: MissingResolution,
+    quantity: number,
+    note: string,
+  ) => {
+    await updateItem(item.id, resolveMissing(item, record.id, quantity, action, note))
   }
+
+  // Everything closed out in the last 30 days, newest first — the answer to "what happened to those?".
+  const recentlyResolved = useMemo(() => {
+    const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000
+    return items
+      .flatMap((item) => (item.missingHistory ?? []).map((h) => ({ item, h })))
+      .filter(({ h }) => h.resolvedAt >= cutoff)
+      .sort((a, b) => b.h.resolvedAt - a.h.resolvedAt)
+  }, [items])
 
   return (
     <div className="mx-auto max-w-4xl">
@@ -147,13 +164,46 @@ export function MissingPage() {
                   returnTo={returnPlace(item, record, locationsById)}
                   event={group.event}
                   canEdit={isAdminOrStaff}
-                  onResolve={(mode, qty) => handleResolve(item, record, mode, qty)}
+                  onResolve={(action, qty, note) => handleResolve(item, record, action, qty, note)}
                 />
               ))}
             </div>
           </section>
         ))}
       </div>
+
+      {recentlyResolved.length > 0 && (
+        <div className="mt-8">
+          <button
+            type="button"
+            onClick={() => setShowResolved((v) => !v)}
+            className="min-h-[44px] text-base font-medium text-gray-500 hover:text-charcoal"
+          >
+            {showResolved ? '▾' : '▸'} Recently resolved ({recentlyResolved.length})
+          </button>
+          {showResolved && (
+            <div className="mt-2 flex flex-col gap-2">
+              {recentlyResolved.map(({ item, h }) => (
+                <div key={h.id} className="rounded-lg border border-l-4 border-gray-200 border-l-green-400 bg-white p-3">
+                  <p className="text-base text-charcoal">
+                    {h.quantity} {RESOLUTION_LABELS[h.action].toLowerCase()} ·{' '}
+                    <Link to={`/inventory/${item.id}`} className="font-medium hover:underline">
+                      {item.name}
+                    </Link>
+                  </p>
+                  <p className="text-sm text-gray-500">
+                    {placeLabel(h.locationId, h.subLocationId, h.bin, locationsById)}
+                    {' · '}
+                    {new Date(h.resolvedAt).toLocaleDateString(undefined, { dateStyle: 'medium' })}
+                    {h.eventId && eventsById.get(h.eventId) ? ` · from ${eventsById.get(h.eventId)!.name}` : ''}
+                  </p>
+                  {h.resolvedNote && <p className="text-sm text-gray-600">“{h.resolvedNote}”</p>}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   )
 }

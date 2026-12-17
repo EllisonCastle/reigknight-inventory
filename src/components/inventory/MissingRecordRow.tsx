@@ -2,8 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button } from '../ui/Button'
 import { Input } from '../ui/Field'
-import type { ResolveMode } from '../../lib/missing'
-import type { EventDoc, MissingRecord } from '../../types'
+import type { EventDoc, MissingRecord, MissingResolution } from '../../types'
 
 interface MissingRecordRowProps {
   record: MissingRecord
@@ -14,28 +13,30 @@ interface MissingRecordRowProps {
   itemName?: string
   itemId?: string
   canEdit: boolean
-  onResolve: (mode: ResolveMode, quantity: number) => Promise<void>
+  onResolve: (action: MissingResolution, quantity: number, note: string) => Promise<void>
 }
 
 /** One batch of missing units: what, how many, where it goes back, and the ways to close it out. */
 export function MissingRecordRow({ record, returnTo, event, itemName, itemId, canEdit, onResolve }: MissingRecordRowProps) {
   const [open, setOpen] = useState(false)
   const [quantity, setQuantity] = useState(String(record.quantity))
+  const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
-  const run = async (mode: ResolveMode) => {
+  const run = async (action: MissingResolution) => {
     const qty = Number(quantity) || 0
     if (qty < 1 || qty > record.quantity) {
       setError(`Enter a number from 1 to ${record.quantity}.`)
       return
     }
-    if (mode === 'remove' && !confirm(`Remove ${qty} from inventory for good? Your total quantity goes down by ${qty}.`)) return
+    if (action === 'removed' && !confirm(`Remove ${qty} from inventory for good? Your total quantity goes down by ${qty}.`)) return
     setBusy(true)
     setError('')
     try {
-      await onResolve(mode, qty)
+      await onResolve(action, qty, note)
       setOpen(false)
+      setNote('')
       setQuantity(String(Math.max(1, record.quantity - qty)))
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong.')
@@ -111,14 +112,22 @@ export function MissingRecordRow({ record, returnTo, event, itemName, itemId, ca
             </div>
             <span className="text-sm text-gray-500">of {record.quantity}</span>
           </div>
+          <div className="mb-2">
+            <Input
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="Note (optional) — e.g. found behind the stage"
+              aria-label="Note (optional)"
+            />
+          </div>
           <div className="flex flex-wrap gap-2">
-            <Button type="button" disabled={busy} onClick={() => run('restore')}>
+            <Button type="button" disabled={busy} onClick={() => run('found')}>
               Found — put back
             </Button>
-            <Button type="button" variant="secondary" disabled={busy} onClick={() => run('restore')}>
+            <Button type="button" variant="secondary" disabled={busy} onClick={() => run('replaced')}>
               Replaced with new
             </Button>
-            <Button type="button" variant="danger" disabled={busy} onClick={() => run('remove')}>
+            <Button type="button" variant="danger" disabled={busy} onClick={() => run('removed')}>
               Not coming back
             </Button>
             <Button type="button" variant="ghost" disabled={busy} onClick={() => setOpen(false)}>

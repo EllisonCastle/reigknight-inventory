@@ -60,6 +60,25 @@ export interface MissingRecord {
   reportedAt: number
 }
 
+export type MissingResolution = 'found' | 'replaced' | 'removed'
+
+/** One closed-out batch of missing units — what happened to them, kept so there's a trail. */
+export interface MissingHistoryEntry {
+  id: string
+  action: MissingResolution
+  quantity: number
+  /** Where the units went back to (or came from, for removed ones), copied so it survives later edits. */
+  locationId: string
+  subLocationId: string | null
+  bin: string
+  eventId: string | null
+  /** The note from when it was reported, and the optional note added when it was resolved. */
+  reportedNote: string
+  resolvedNote: string
+  reportedAt: number
+  resolvedAt: number
+}
+
 export interface InventoryItem {
   id: string
   name: string
@@ -99,6 +118,8 @@ export interface InventoryItem {
   components?: KitComponent[]
   /** Optional — items that have never had anything go missing simply don't have the field. */
   missingRecords?: MissingRecord[]
+  /** Optional trail of resolved missing units (newest last, capped). Items without it just have no history. */
+  missingHistory?: MissingHistoryEntry[]
 }
 
 /** subLocations are embedded on the parent LocationDoc — items reference subLocationId only, never a denormalized name, so renames propagate for free. */

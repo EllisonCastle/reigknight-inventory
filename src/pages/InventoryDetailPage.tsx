@@ -8,7 +8,8 @@ import { Modal } from '../components/ui/Modal'
 import { Button } from '../components/ui/Button'
 import { Badge } from '../components/ui/Badge'
 import { attentionInfo, availableForRental, getItemTotalQuantity, getMissingQuantity } from '../lib/inventoryStatus'
-import { resolveMissing, returnPlace, type ResolveMode } from '../lib/missing'
+import { resolveMissing, returnPlace } from '../lib/missing'
+import { MissingHistory } from '../components/inventory/MissingHistory'
 import { MissingRecordRow } from '../components/inventory/MissingRecordRow'
 import { ReportMissingDialog } from '../components/inventory/ReportMissingDialog'
 import { useEvents } from '../hooks/useEvents'
@@ -265,13 +266,17 @@ export function InventoryDetailPage() {
                 returnTo={returnPlace(item, record, locationsById)}
                 event={record.eventId ? eventsById.get(record.eventId) : undefined}
                 canEdit={isAdminOrStaff}
-                onResolve={(mode: ResolveMode, qty: number) =>
-                  updateItem(item.id, resolveMissing(item, record.id, qty, mode)).then(() => undefined)
+                onResolve={(action, qty, note) =>
+                  updateItem(item.id, resolveMissing(item, record.id, qty, action, note)).then(() => undefined)
                 }
               />
             ))}
           </div>
         </div>
+      )}
+
+      {(item.missingHistory?.length ?? 0) > 0 && (
+        <MissingHistory entries={item.missingHistory!} locationsById={locationsById} eventsById={eventsById} />
       )}
 
       {getComponents(item).length > 0 && (
