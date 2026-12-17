@@ -9,6 +9,7 @@ import { MissingRecordRow } from '../components/inventory/MissingRecordRow'
 import { Input, Select } from '../components/ui/Field'
 import { ErrorNotice } from '../components/ui/ErrorNotice'
 import { formatDate } from '../lib/datetime'
+import { binMatches } from "../lib/binSearch"
 import { placeLabel, resolveMissing, returnPlace } from '../lib/missing'
 import { RESOLUTION_LABELS } from '../components/inventory/MissingHistory'
 import type { EventDoc, InventoryItem, MissingRecord, MissingResolution } from '../types'
@@ -59,7 +60,7 @@ export function MissingPage() {
     const q = search.trim().toLowerCase()
     return all.filter((e) => {
       if (eventFilter && eventKey(e) !== eventFilter) return false
-      if (q && !e.item.name.toLowerCase().includes(q)) return false
+      if (q && !e.item.name.toLowerCase().includes(q) && !binMatches(returnPlace(e.item, e.record, locationsById), q)) return false
       return true
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -120,7 +121,7 @@ export function MissingPage() {
 
       {all.length > 0 && (
         <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Input placeholder="Search by item name…" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <Input placeholder="Search by item name or bin…" value={search} onChange={(e) => setSearch(e.target.value)} />
           <Select value={eventFilter} onChange={(e) => setEventFilter(e.target.value)}>
             <option value="">All events</option>
             {eventOptions.map((ev) => (

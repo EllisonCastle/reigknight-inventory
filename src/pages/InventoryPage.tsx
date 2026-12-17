@@ -15,6 +15,7 @@ import { CsvExportButton } from '../components/inventory/CsvExportButton'
 import { CsvImportModal } from '../components/inventory/CsvImportModal'
 import { QuickActionsMenu } from '../components/inventory/QuickActionsMenu'
 import { BatchMoveForm } from '../components/inventory/BatchMoveForm'
+import { binMatches } from '../lib/binSearch'
 import { ReportMissingDialog } from '../components/inventory/ReportMissingDialog'
 import { runBatchMove } from '../lib/batchMove'
 import { Modal } from '../components/ui/Modal'
@@ -26,8 +27,15 @@ import { useLocations } from '../hooks/useLocations'
 import type { InventoryItem, InventoryPhoto, LocationDoc } from '../types'
 
 /** Compact location summary for list rows: the single entry's resolved name, or a count when spread across several. */
-function locationSummary(item: InventoryItem, locationsById: Map<string, LocationDoc>): string {
+function locationSummary(item: InventoryItem, locationsById: Map<string, LocationDoc>, search = ''): string {
   if (item.storageEntries?.length) {
+    // While searching, an item spread over several bins shows the ones that matched.
+    const matched = search ? item.storageEntries.filter((e) => e.bin && binMatches(e.bin, search)) : []
+    if (item.storageEntries.length > 1 && matched.length > 0) {
+      return matched
+        .map((e) => `${locationsById.get(e.locationId)?.name ?? 'Unknown location'} · ${e.bin}`)
+        .join(', ')
+    }
     if (item.storageEntries.length === 1) {
       const e = item.storageEntries[0]
       const loc = locationsById.get(e.locationId)
@@ -237,7 +245,7 @@ export function InventoryPage() {
                     <p className="truncate text-base font-medium text-charcoal">{item.name}</p>
                     <p className="truncate text-sm text-gray-500">
                       {item.category || '—'}
-                      {locationSummary(item, locationsById) ? ` · ${locationSummary(item, locationsById)}` : ''}
+                      {locationSummary(item, locationsById, filters.search) ? ` · ${locationSummary(item, locationsById, filters.search)}` : ''}
                     </p>
                     <p className="text-sm text-gray-500">
                       {getEffectiveAvailability(item, itemsById)} available
@@ -308,7 +316,7 @@ export function InventoryPage() {
                         </Link>
                       </td>
                       <td className="px-4 py-2.5 text-gray-600">{item.category || '—'}</td>
-                      <td className="px-4 py-2.5 text-gray-600">{locationSummary(item, locationsById) || '—'}</td>
+                      <td className="px-4 py-2.5 text-gray-600">{locationSummary(item, locationsById, filters.search) || '—'}</td>
                       <td className="px-4 py-2.5 text-gray-600">{getItemTotalQuantity(item)}</td>
                       <td className="px-4 py-2.5 text-gray-600">{getEffectiveAvailability(item, itemsById)}</td>
                       <td className="px-4 py-2.5">
