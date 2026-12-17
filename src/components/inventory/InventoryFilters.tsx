@@ -6,6 +6,7 @@ import { Popover } from '../ui/Popover'
 import { CATEGORIES, COLORS, CONDITIONS, MATERIALS } from '../../constants/inventory'
 import { getMissingQuantity, needsAttention } from '../../lib/inventoryStatus'
 import { useLocations } from '../../hooks/useLocations'
+import { binMatches, compareBins, looksLikeBinQuery } from '../../lib/binSearch'
 import type { InventoryItem, LocationDoc } from '../../types'
 
 export interface InventoryFilterState {
@@ -76,7 +77,7 @@ export function InventoryFilters({ items, value, onChange, sort, onSortChange }:
   const { locations } = useLocations()
 
   const allTags = useMemo(() => Array.from(new Set(items.flatMap((i) => i.tags ?? []))).sort(), [items])
-  const allBins = useMemo(() => Array.from(new Set(items.flatMap(itemBins))).sort(), [items])
+  const allBins = useMemo(() => Array.from(new Set(items.flatMap(itemBins))).sort(compareBins), [items])
 
   const toggleTag = (tag: string) => {
     const next = value.tags.includes(tag) ? value.tags.filter((t) => t !== tag) : [...value.tags, tag]
@@ -241,8 +242,10 @@ export function applyInventoryFilters(items: InventoryItem[], filters: Inventory
     if (filters.tags.length > 0 && !filters.tags.some((t) => item.tags?.includes(t))) return false
     if (filters.attentionOnly && !needsAttention(item)) return false
     if (search) {
-      const haystack = `${item.name} ${item.description} ${itemBins(item).join(' ')}`.toLowerCase()
-      if (!haystack.includes(search)) return false
+      // Names and descriptions match as plain text (unless it was typed as "bin 36"); bins match by number.
+      const textMatch = !looksLikeBinQuery(filters.search) && `${item.name} ${item.description}`.toLowerCase().includes(search)
+      const binMatch = itemBins(item).some((b) => binMatches(b, filters.search))
+      if (!textMatch && !binMatch) return false
     }
     return true
   })
