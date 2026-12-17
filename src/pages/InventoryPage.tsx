@@ -15,6 +15,7 @@ import { CsvExportButton } from '../components/inventory/CsvExportButton'
 import { CsvImportModal } from '../components/inventory/CsvImportModal'
 import { QuickActionsMenu } from '../components/inventory/QuickActionsMenu'
 import { BatchMoveForm } from '../components/inventory/BatchMoveForm'
+import { ReportMissingDialog } from '../components/inventory/ReportMissingDialog'
 import { runBatchMove } from '../lib/batchMove'
 import { Modal } from '../components/ui/Modal'
 import { Button } from '../components/ui/Button'
@@ -74,6 +75,7 @@ export function InventoryPage() {
   const [selectMode, setSelectMode] = useState(false)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [moveModalOpen, setMoveModalOpen] = useState(false)
+  const [reportingItem, setReportingItem] = useState<InventoryItem | null>(null)
 
   const filtered = useMemo(
     () => applyInventorySort(applyInventoryFilters(items, filters), sort, locationsById),
@@ -251,6 +253,7 @@ export function InventoryPage() {
                       onUpdate={handleUpdate}
                       onPhotosChange={handlePhotosChange}
                       onDelete={handleDelete}
+                      onReportMissing={setReportingItem}
                     />
                   )}
                 </div>
@@ -335,6 +338,7 @@ export function InventoryPage() {
                               onUpdate={handleUpdate}
                               onPhotosChange={handlePhotosChange}
                               onDelete={handleDelete}
+                              onReportMissing={setReportingItem}
                             />
                           </div>
                         )}
@@ -359,6 +363,14 @@ export function InventoryPage() {
           onDiscardDraft={handleDiscardDraft}
         />
       </Modal>
+
+      <ReportMissingDialog
+        item={reportingItem}
+        onClose={() => setReportingItem(null)}
+        onSave={async (target, records) => {
+          await updateItem(target.id, { missingRecords: [...(target.missingRecords ?? []), ...records] })
+        }}
+      />
 
       <CsvImportModal open={importOpen} onClose={() => setImportOpen(false)} items={items} />
 

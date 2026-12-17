@@ -8,7 +8,7 @@ import { StatusPanel } from './StatusPanel'
 import { StorageEntriesEditor } from './StorageEntriesEditor'
 import { ComponentsEditor } from './ComponentsEditor'
 import { CATEGORIES, COLORS, CONDITIONS, MATERIALS } from '../../constants/inventory'
-import { getItemTotalQuantity, rebalanceForNewTotal, reduceStorageEntriesBy, validateStatusCounts } from '../../lib/inventoryStatus'
+import { getItemTotalQuantity, getMissingQuantity, rebalanceForNewTotal, reduceStorageEntriesBy, validateStatusCounts } from '../../lib/inventoryStatus'
 import { getComponents, getStockType } from '../../lib/kits'
 import { useVendors } from '../../hooks/useVendors'
 import { getOrCreateVendorLocation } from '../../lib/vendorLocation'
@@ -121,6 +121,7 @@ export function InventoryForm({
   const [vendorQuantity, setVendorQuantity] = useState<string>(initial ? String(initialVendorQty) : '')
 
   const totalQuantity = vendorId ? Number(vendorQuantity) || 0 : getItemTotalQuantity({ storageEntries })
+  const missingQuantity = getMissingQuantity({ missingRecords: initial?.missingRecords })
   const prevTotalRef = useRef(totalQuantity)
 
   const [condition, setCondition] = useState(initial?.condition ?? 'Good')
@@ -269,7 +270,7 @@ export function InventoryForm({
       return setError('Add at least one storage location (or select a vendor for a vendor-sourced item).')
     }
 
-    const validation = validateStatusCounts(totalQuantity, statusBreakdown.needsRepair, statusBreakdown.needsReplacement)
+    const validation = validateStatusCounts(totalQuantity, statusBreakdown.needsRepair, statusBreakdown.needsReplacement, missingQuantity)
     if (!validation.valid) return setError(validation.error ?? 'Status counts must reconcile with total quantity.')
 
     setError('')
@@ -423,7 +424,12 @@ export function InventoryForm({
         </Select>
       </FormRow>
 
-      <StatusPanel totalQuantity={totalQuantity} statusBreakdown={statusBreakdown} onChange={handleStatusChange} />
+      <StatusPanel
+        totalQuantity={totalQuantity}
+        statusBreakdown={statusBreakdown}
+        missingQuantity={missingQuantity}
+        onChange={handleStatusChange}
+      />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <FormRow label="Model (optional)">

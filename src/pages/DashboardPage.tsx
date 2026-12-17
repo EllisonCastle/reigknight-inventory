@@ -10,7 +10,7 @@ import { Badge, StatusBadge } from '../components/ui/Badge'
 import { formatTimestamp, formatDate } from '../lib/datetime'
 import { TASK_STATUS_LABELS } from '../constants/tasks'
 import { getTaskTone, TASK_TONE_STRIPE } from '../lib/taskTone'
-import { needsAttention } from '../lib/inventoryStatus'
+import { getMissingQuantity, needsAttention } from '../lib/inventoryStatus'
 import type { TaskDoc } from '../types'
 
 const taskStatusTone: Record<string, 'neutral' | 'amber' | 'red' | 'green'> = {
@@ -78,6 +78,7 @@ export function DashboardPage() {
   )
 
   const needsAttentionCount = useMemo(() => items.filter(needsAttention).length, [items])
+  const missingUnits = useMemo(() => items.reduce((sum, i) => sum + getMissingQuantity(i), 0), [items])
 
   // Admins see every completed task org-wide; anyone with tasks assigned to them sees their own.
   const recentlyCompletedSource = isAdmin ? allTasks : myTasks
@@ -101,6 +102,7 @@ export function DashboardPage() {
         {isAdmin && (
           <StatTile label="Items needing attention" value={needsAttentionCount} to="/inventory?attention=1" />
         )}
+        {isAdmin && <StatTile label="Missing units" value={missingUnits} to="/missing" />}
       </div>
 
       <h2 className="mb-3 text-lg font-semibold text-charcoal">Next up</h2>
